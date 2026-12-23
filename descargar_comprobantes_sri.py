@@ -6,6 +6,7 @@ import glob
 import signal
 import logging
 import threading
+import platform
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -105,7 +106,7 @@ _terminado = threading.Event()
 
 
 def _handler_sigtstp(signum, frame):
-    """Ctrl+Z — alterna entre pausar y reanudar."""
+    """Ctrl+Z (Unix/Linux/macOS) — alterna entre pausar y reanudar."""
     if _pausado.is_set():
         _pausado.clear()
         print("\n⏸  Ejecución PAUSADA. Presiona Ctrl+Z de nuevo para reanudar.")
@@ -122,8 +123,12 @@ def _handler_sigint(signum, frame):
 
 
 def registrar_señales():
-    signal.signal(signal.SIGINT,  _handler_sigint)
-    signal.signal(signal.SIGTSTP, _handler_sigtstp)
+    """Registra manejadores de señales según el sistema operativo."""
+    signal.signal(signal.SIGINT, _handler_sigint)
+    
+    # SIGTSTP (Ctrl+Z) solo está disponible en Unix/Linux/macOS
+    if platform.system() != "Windows":
+        signal.signal(signal.SIGTSTP, _handler_sigtstp)
 
 
 def punto_de_control(mensaje=""):
