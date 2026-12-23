@@ -7,6 +7,7 @@ import signal
 import logging
 import threading
 from pathlib import Path
+from dotenv import load_dotenv
 
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
@@ -21,6 +22,8 @@ from selenium.common.exceptions import TimeoutException, NoSuchElementException,
 # CONFIG — ajusta estos valores antes de ejecutar
 # ══════════════════════════════════════════════════════════════════════════════
 
+load_dotenv()
+
 RUC   = os.environ.get("SRI_RUC", "")
 CLAVE = os.environ.get("SRI_CLAVE", "")
 
@@ -28,7 +31,14 @@ def _validar_credenciales():
     """Valida que las credenciales estén configuradas."""
     if not RUC or not CLAVE:
         print("Error: Credenciales no configuradas.", file=sys.stderr)
-        print("Define las variables de entorno: SRI_RUC y SRI_CLAVE", file=sys.stderr)
+        print("", file=sys.stderr)
+        print("Soluciones:", file=sys.stderr)
+        print("1. Copia .env.example a .env:", file=sys.stderr)
+        print("   cp .env.example .env", file=sys.stderr)
+        print("2. Edita .env con tu RUC y contraseña real", file=sys.stderr)
+        print("3. Vuelve a ejecutar el script", file=sys.stderr)
+        print("", file=sys.stderr)
+        print("IMPORTANTE: .env NO debe versionarse en git (ya está en .gitignore)", file=sys.stderr)
         sys.exit(1)
 
 # Directorio base donde se guardarán los archivos
