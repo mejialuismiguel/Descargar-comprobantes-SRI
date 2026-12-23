@@ -1,5 +1,6 @@
 import argparse
 import os
+import sys
 import time
 import glob
 import signal
@@ -20,8 +21,15 @@ from selenium.common.exceptions import TimeoutException, NoSuchElementException,
 # CONFIG — ajusta estos valores antes de ejecutar
 # ══════════════════════════════════════════════════════════════════════════════
 
-RUC   = os.environ.get("SRI_RUC", "") # Tu RUC o cédula
-CLAVE = os.environ.get("SRI_CLAVE", "") # Tu clave del portal SRI en línea
+RUC   = os.environ.get("SRI_RUC", "")
+CLAVE = os.environ.get("SRI_CLAVE", "")
+
+def _validar_credenciales():
+    """Valida que las credenciales estén configuradas."""
+    if not RUC or not CLAVE:
+        print("Error: Credenciales no configuradas.", file=sys.stderr)
+        print("Define las variables de entorno: SRI_RUC y SRI_CLAVE", file=sys.stderr)
+        sys.exit(1)
 
 # Directorio base donde se guardarán los archivos
 # Se crea la estructura: DIRECTORIO_DESCARGA/YYYY-MM/
@@ -51,17 +59,29 @@ URL_LOGIN        = "https://srienlinea.sri.gob.ec/auth/realms/Internet/protocol/
 URL_COMPROBANTES = "https://srienlinea.sri.gob.ec/facturacion-internet/pages/comprobantes/consultaComprobantes.jsf"
 
 # ══════════════════════════════════════════════════════════════════════════════
-# LOGGING
+# LOGGING — con permisos restringidos
 # ══════════════════════════════════════════════════════════════════════════════
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[
-        logging.StreamHandler(),
-        logging.FileHandler("sri_descarga.log", encoding="utf-8"),
-    ],
-)
+def _configurar_logging():
+    """Configura logging con permisos seguros en archivo."""
+    log_file = "sri_descarga.log"
+    
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        handlers=[
+            logging.StreamHandler(),
+            logging.FileHandler(log_file, encoding="utf-8"),
+        ],
+    )
+    
+    if os.path.exists(log_file):
+        try:
+            os.chmod(log_file, 0o600)
+        except (OSError, NotImplementedError):
+            pass
+
+_configurar_logging()
 log = logging.getLogger(__name__)
 
 
@@ -217,12 +237,12 @@ def hacer_login(driver):
     campo_usuario = esperar(driver, By.ID, "usuario")
     campo_usuario.clear()
     campo_usuario.send_keys(RUC)
-    log.info(f"Usuario ingresado")
+    log.info("Usuario ingresado (credencial redactada)")
 
     campo_clave = esperar(driver, By.ID, "password")
     campo_clave.clear()
     campo_clave.send_keys(CLAVE)
-    log.info(f"Clave ingresada")
+    log.info("Clave ingresada (credencial redactada)")
 
     btn_submit = esperar_clickable(driver, By.ID, "kc-login")
     btn_submit.click()
@@ -417,9 +437,9 @@ def leer_nombre_comprobante(driver, idx):
     """
     Lee el nombre del comprobante desde la misma fila que contiene los botones,
     verificando que el botón XML de esa fila siga siendo el correcto.
+    Retorna un nombre sanitizado o None si no se puede leer.
     """
     try:
-        # Buscar la celda de nombre dentro de la misma fila que tiene el botón lnkXml
         celda = driver.find_element(
             By.XPATH,
             f"//a[@id='{ID_PREFIX}:{idx}:{ID_SUFIJO_XML}']/ancestor::tr/td[3]/div"
@@ -466,12 +486,11 @@ def descargar_pagina_actual(driver, dir_descarga):
         # ── XML ──────────────────────────────────────────────────────────────
         id_xml = f"{ID_PREFIX}:{idx}:{ID_SUFIJO_XML}"
         ruta_xml = None
-        nombre = None
         try:
             WebDriverWait(driver, TIMEOUT).until(EC.element_to_be_clickable((By.ID, id_xml)))
-            nombre = leer_nombre_comprobante(driver, idx)  # leer nombre anclado al botón
-            if nombre:
-                log.debug(f"    {etiqueta} Nombre leído de tabla: {nombre}")
+            nombre_actual = leer_nombre_comprobante(driver, idx)
+            if nombre_actual:
+                log.debug(f"    {etiqueta} Nombre leído de tabla: {nombre_actual}")
             else:
                 log.warning(f"    {etiqueta} No se pudo leer nombre, se usará nombre genérico")
             snap_xml = snapshot_archivos(dir_descarga, "xml")
@@ -479,14 +498,17 @@ def descargar_pagina_actual(driver, dir_descarga):
                 try:
                     btn_xml = driver.find_element(By.ID, id_xml)
                     driver.execute_script("arguments[0].scrollIntoView({block:'center'});", btn_xml)
-                    btn_xml = driver.find_element(By.ID, id_xml)  # buscar de nuevo tras el scroll
+                    btn_xml = driver.find_element(By.ID, id_xml)
                     driver.execute_script("arguments[0].click();", btn_xml)
                     break
                 except Exception:
                     time.sleep(1)
             ruta_xml = esperar_archivo_nuevo(dir_descarga, "xml", snap_xml)
             if ruta_xml:
-                destino_xml = Path(dir_descarga) / f"{nombre}.xml" if nombre else Path(ruta_xml)
+                if nombre_actual:
+                    destino_xml = Path(dir_descarga) / f"{nombre_actual}.xml"
+                else:
+                    destino_xml = Path(ruta_xml)
                 Path(ruta_xml).rename(destino_xml)
                 log.debug(f"    {etiqueta} XML → {destino_xml.name}")
             else:
@@ -507,7 +529,10 @@ def descargar_pagina_actual(driver, dir_descarga):
             btn_pdf.click()
             ruta_pdf = esperar_archivo_nuevo(dir_descarga, "pdf", snap_pdf)
             if ruta_pdf:
-                destino_pdf = Path(dir_descarga) / f"{nombre}.pdf" if nombre else Path(ruta_pdf)
+                if nombre_actual:
+                    destino_pdf = Path(dir_descarga) / f"{nombre_actual}.pdf"
+                else:
+                    destino_pdf = Path(ruta_pdf)
                 Path(ruta_pdf).rename(destino_pdf)
                 log.debug(f"    {etiqueta} PDF → {destino_pdf.name}")
             else:
@@ -700,6 +725,8 @@ def cerrar_sesion(driver):
         log.warning(f"No se pudo cerrar sesión: {e}")
 
 def main():
+    _validar_credenciales()
+    
     args = parsear_argumentos()
     año_inicio, mes_inicio = args.desde
     año_fin, mes_fin = args.hasta
