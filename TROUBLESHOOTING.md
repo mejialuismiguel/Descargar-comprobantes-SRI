@@ -23,6 +23,29 @@ python descargar_comprobantes_sri.py --desde 2024-01 --hasta 2024-01
 
 ---
 
+### Error: `SessionNotCreatedException: no chrome binary at /usr/bin/google-chrome`
+
+**Estado:** ✅ **CORREGIDO**
+
+**Causa:**
+- Ruta de Chrome estaba hardcodeada para Linux
+- En Windows estaba buscando en `/usr/bin/google-chrome` (ruta Linux)
+- Chrome en Windows está en `C:\Program Files\Google\Chrome\Application\chrome.exe`
+
+**Solución Aplicada:**
+- Función `_detectar_chrome_path()` detecta el SO
+- Busca Chrome en las rutas correctas según Windows/macOS/Linux
+- Si no encuentra, deja que Selenium lo busque automáticamente
+
+**Rutas Detectadas Automáticamente:**
+```
+Windows:  C:\Program Files\Google\Chrome\Application\chrome.exe
+macOS:    /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+Linux:    /usr/bin/google-chrome
+```
+
+---
+
 ## 🎮 Controles Disponibles por Sistema
 
 ### **Windows**
