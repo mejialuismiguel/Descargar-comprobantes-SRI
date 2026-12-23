@@ -46,8 +46,36 @@ def _validar_credenciales():
 # Se crea la estructura: DIRECTORIO_DESCARGA/YYYY-MM/
 DIRECTORIO_DESCARGA = str(Path(__file__).parent / "sri_comprobantes")
 
-# Ruta al ejecutable del navegador
-BROWSER_PATH = "/usr/bin/google-chrome"
+# Ruta al ejecutable del navegador (detecta automáticamente según el SO)
+def _detectar_chrome_path():
+    """Detecta la ruta de Chrome según el sistema operativo."""
+    system = platform.system()
+    
+    if system == "Windows":
+        # Rutas comunes de Chrome en Windows
+        posibles_rutas = [
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        ]
+        for ruta in posibles_rutas:
+            if Path(ruta).exists():
+                return ruta
+        # Si no encuentra, deja que Selenium lo busque automáticamente
+        return None
+    
+    elif system == "Darwin":  # macOS
+        ruta_macos = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+        if Path(ruta_macos).exists():
+            return ruta_macos
+        return None
+    
+    else:  # Linux
+        ruta_linux = "/usr/bin/google-chrome"
+        if Path(ruta_linux).exists():
+            return ruta_linux
+        return None
+
+BROWSER_PATH = _detectar_chrome_path()
 
 # Espera máxima en segundos para que aparezcan los elementos
 TIMEOUT = 20
@@ -200,7 +228,11 @@ def configurar_driver(dir_descarga):
     }
 
     opciones = Options()
-    opciones.binary_location = BROWSER_PATH
+    
+    # Solo establece binary_location si se detectó Chrome
+    if BROWSER_PATH:
+        opciones.binary_location = BROWSER_PATH
+    
     opciones.add_experimental_option("prefs", prefs)
 
     opciones.add_argument("--no-sandbox")
